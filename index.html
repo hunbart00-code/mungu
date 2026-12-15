@@ -2676,7 +2676,7 @@ const Login = {
     this.busy(true); this.msg(''); const r = await Net.stuLogin(cls, no, pin); this.busy(false);
     if (r.err === 'net') { this.bad('인터넷 연결을 확인해 주세요'); $('#lgOff').classList.remove('hide'); return; }
     if (r.err === 'pin') { if (++this.fails >= 5) { this.lockUntil = Date.now() + 30000; this.fails = 0; } this.bad('비밀번호가 달라요'); $('#inPin').value = ''; $('#inPin').focus(); return; }
-    this.fails = 0; this.enter(r.id, r.p);
+    this.fails = 0; if (mateLink && r.id === mateLink.cls + '_' + mateLink.no) { MATE.setKey('mungu', pin); mateLink = null; } this.enter(r.id, r.p);
   },
   enter(id, p) {
     ME.id = id; saveKey = SAVE_KEY + '_' + id;
@@ -2697,7 +2697,7 @@ function netHUD() {
   if (!ME.id) return;
   $('#btnRank').classList.remove('hide'); putIc('#rankIc', ICON.crown(24));
   $('#btnRank').onclick = () => { SND.init(); SND.play('step'); openRank(); };
-  $('#btnOut').classList.remove('hide');
+  if (!MATE) $('#btnOut').classList.remove('hide');
   $('#btnOut').onclick = async () => { SND.init(); SND.play('click'); $('#btnOut').disabled = true; clearTimeout(netT); netT = 0; netDirty = true; await netFlush(); location.reload(); };
 }
 function openRank() {
@@ -2800,13 +2800,25 @@ function loop(now) {
   } catch (e) { console.error(e); }
   requestAnimationFrame(loop);
 }
+/* 메이트 통행증(12/15): 메이트 오락실에서 열면 메이트 로그인으로 바로 들어감. 이미 계정이 있으면 처음 한 번만 원래 비밀번호 */
+const MATE=(()=>{try{if(window.parent!==window&&parent.location.origin===location.origin&&parent.MATE_BRIDGE&&parent.MATE_BRIDGE.who())return parent.MATE_BRIDGE;}catch(e){}return null;})();
+let mateLink = null;
+async function mateAuto() {
+  const w = MATE.who(); if (!w) return;
+  $('#lgSw').classList.add('hide');
+  let key = MATE.key('mungu'); if (!key) { key = MATE.newKey(); await MATE.setKey('mungu', key); }
+  Login.busy(true); const r = await Net.stuLogin(w.cls, w.no, key); Login.busy(false);
+  if (r.ok) { Login.fails = 0; Login.enter(r.id, r.p); return; }
+  $('#inCls').value = w.cls; $('#inNo').value = w.no; $('#inCls').disabled = $('#inNo').disabled = true;
+  if (r.err === 'pin') { mateLink = w; $('#inPin').focus(); } else Login.msg('인터넷 연결을 확인해 주세요');
+}
 function boot() {
   fitStage(); window.addEventListener('resize', fitStage);
   putIc('#logoIc', ICON.bell(32)); putIc('#coinIc', ICON.coin(24)); putIc('#popIc', ICON.heart(24)); putIc('#dexIc', ICON.book(24));
   document.querySelectorAll('.xbtn').forEach(b => b.appendChild(ICON.x(22)));
   document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { if (b.dataset.close === 'rankOv') closeRank(); closeOv(b.dataset.close); });
   drawStart();
-  if (NET_ON) Login.open(); else startGame();
+  if (NET_ON) { Login.open(); if (MATE) mateAuto(); } else startGame();
 }
 function startGame() {
   const had = loadGame(); gameOn = true;
