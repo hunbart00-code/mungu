@@ -2551,6 +2551,34 @@ function anyModal() { return !!document.querySelector('.ov.on'); }
    깃허브 페이지(또는 주소에 ?login=1)에서만 켜짐. 파일로 열면 지금처럼 이 컴퓨터에만 저장.
    ========================================================= */
 const FB_CFG = { apiKey: "AIzaSyBdLs01-3_jPt_HStkrjdai8_qIUKUp8PQ", authDomain: "mungu-tycoon.firebaseapp.com", databaseURL: "https://mungu-tycoon-default-rtdb.asia-southeast1.firebasedatabase.app", projectId: "mungu-tycoon", storageBucket: "mungu-tycoon.firebasestorage.app", messagingSenderId: "1586914800", appId: "1:1586914800:web:80f0e8869edca1f7bfa935" };
+/* 반 나누기 (12/20) — 주소 ?ban=학교-학년-반 (예: ?ban=함덕초-4-1)
+   · 주소에 반이 있으면 그 반으로 정하고 이 기기에 기억(같은 주소의 게임끼리 함께 씀)
+   · 주소에 없으면 기억한 반, 그것도 없으면 우리 반(조천초 5-2) = 예전 데이터 그대로
+   · ?ban=조천초-5-2 로 열면 기억을 지우고 우리 반으로 돌아옴
+   · MATE 안에서 열리면 늘 우리 반
+   · &t=1 : 그 반 선생님 주소(처음 들어온 선생님이 그 반 선생님이 됨) */
+const BAN = (() => {
+  const HOME = '조천초_5_2', LS = 'ban.v1';
+  const school = s => { s = String(s || '').normalize('NFC').toLowerCase().replace(/[^0-9a-z가-힣]/g, ''); s = s.replace(/(초등학교|초교|초등|초)$/, ''); return s ? s.slice(0, 9) + '초' : ''; };
+  const parse = v => {
+    if (!v) return null; const p = String(v).split(/[-_]/); if (p.length < 3) return null;
+    const c = +p.pop(), g = +p.pop(), s = school(p.join(''));
+    if (!s || !(g >= 1 && g <= 6) || !(c >= 1 && c <= 30) || c % 1 || g % 1) return null;
+    return { s, g, c, key: s + '_' + g + '_' + c };
+  };
+  let inMate = false; try { inMate = window.parent !== window && !!parent.MATE_BRIDGE; } catch (e) { }
+  let cur = null, q = null, t = false;
+  try { const sp = new URLSearchParams(location.search); q = sp.get('ban'); t = sp.get('t') === '1'; } catch (e) { }
+  try {
+    const u = parse(q);
+    if (u) { if (u.key === HOME) localStorage.removeItem(LS); else localStorage.setItem(LS, u.key); cur = u; }
+    else cur = parse(localStorage.getItem(LS));
+  } catch (e) { }
+  if (inMate || (cur && cur.key === HOME)) cur = null;
+  return cur ? { home: false, key: cur.key, s: cur.s, g: cur.g, c: cur.c, name: `${cur.s} ${cur.g}학년 ${cur.c}반`, t }
+    : { home: true, key: HOME, s: '조천초', g: 5, c: 2, name: '', t: false };
+})();
+const MG = BAN.home ? 'mg' : 'mgx/' + BAN.key;   // 다른 반은 mgx/반 아래
 const NET_ON = !!FB_CFG.apiKey && (/\.github\.io$/.test(location.hostname) || /login=1/.test(location.search)) && !/qa=1/.test(location.search);
 const ME = { id: null, teacher: false };
 const Net = (() => {
@@ -2574,32 +2602,32 @@ const Net = (() => {
     const k = await connect(); if (!k) return { err: 'net' };
     const id = cls + '_' + no, h = await sha('mgt:' + id + ':' + pin);
     try {
-      const ex = (await k.d.get(R('mg/u/' + id))).exists();
-      if (!ex) { const up = {}; up['mg/u/' + id] = true; up['mg/k/' + id + '/' + h] = true; up['mg/c/' + k.uid] = { id, h }; await k.d.update(R('/'), up); }
-      else { try { await k.d.set(R('mg/c/' + k.uid), { id, h }); } catch (e) { return { err: 'pin' }; } }
-      k.d.remove(R('mg/tc/' + k.uid)).catch(() => { });
-      let p = null; try { p = (await k.d.get(R('mg/p/' + id))).val(); } catch (e) { return { err: 'pin' }; }
+      const ex = (await k.d.get(R(MG + '/u/' + id))).exists();
+      if (!ex) { const up = {}; up[MG + '/u/' + id] = true; up[MG + '/k/' + id + '/' + h] = true; up[MG + '/c/' + k.uid] = { id, h }; await k.d.update(R('/'), up); }
+      else { try { await k.d.set(R(MG + '/c/' + k.uid), { id, h }); } catch (e) { return { err: 'pin' }; } }
+      k.d.remove(R(MG + '/tc/' + k.uid)).catch(() => { });
+      let p = null; try { p = (await k.d.get(R(MG + '/p/' + id))).val(); } catch (e) { return { err: 'pin' }; }
       return { ok: true, id, p, isNew: !ex };
     } catch (e) { console.warn(e); return { err: 'net' }; }
   }
-  async function teacherState() { const k = await connect(); if (!k) return { err: 'net' }; try { return { ok: true, set: (await k.d.get(R('mg/ts'))).exists() }; } catch (e) { return { err: 'net' }; } }
+  async function teacherState() { const k = await connect(); if (!k) return { err: 'net' }; try { return { ok: true, set: (await k.d.get(R(MG + '/ts'))).exists() }; } catch (e) { return { err: 'net' }; } }
   async function teacherSet(pin) {
     const k = await connect(); if (!k) return { err: 'net' }; const h = await sha('mgt:teacher:' + pin);
-    try { const up = {}; up['mg/ts'] = true; up['mg/tk/' + h] = true; up['mg/tc/' + k.uid] = { h }; await k.d.update(R('/'), up); return { ok: true }; } catch (e) { return { err: 'taken' }; }
+    try { const up = {}; up[MG + '/ts'] = true; up[MG + '/tk/' + h] = true; up[MG + '/tc/' + k.uid] = { h }; await k.d.update(R('/'), up); return { ok: true }; } catch (e) { return { err: 'taken' }; }
   }
   async function teacherLogin(pin) {
     const k = await connect(); if (!k) return { err: 'net' }; const h = await sha('mgt:teacher:' + pin);
-    try { await k.d.set(R('mg/tc/' + k.uid), { h }); return { ok: true }; } catch (e) { return { err: 'pin' }; }
+    try { await k.d.set(R(MG + '/tc/' + k.uid), { h }); return { ok: true }; } catch (e) { return { err: 'pin' }; }
   }
-  async function teacherOut() { if (c) try { await c.d.remove(R('mg/tc/' + c.uid)); } catch (e) { } }
+  async function teacherOut() { if (c) try { await c.d.remove(R(MG + '/tc/' + c.uid)); } catch (e) { } }
   function watch(path, cb) { let un = null, stop = false; connect().then(k => { if (!k || stop) return; un = k.d.onValue(R(path), s => cb(s.val() || {}), e => console.warn(e)); }); return () => { stop = true; un && un(); }; }
-  async function resetPin(id) { const up = {}; up['mg/u/' + id] = null; up['mg/k/' + id] = null; await c.d.update(R('/'), up); }
-  async function delStu(id) { const up = {}; up['mg/u/' + id] = null; up['mg/k/' + id] = null; up['mg/p/' + id] = null; up['mg/r/' + id] = null; await c.d.update(R('/'), up); }
+  async function resetPin(id) { const up = {}; up[MG + '/u/' + id] = null; up[MG + '/k/' + id] = null; await c.d.update(R('/'), up); }
+  async function delStu(id) { const up = {}; up[MG + '/u/' + id] = null; up[MG + '/k/' + id] = null; up[MG + '/p/' + id] = null; up[MG + '/r/' + id] = null; await c.d.update(R('/'), up); }
   async function push(id, st) {
     const k = await connect(4000); if (!k) return false;
     const now = k.d.serverTimestamp(), up = {};
-    up['mg/p/' + id] = { s: JSON.stringify(st), v: st.sv || 0, w: now };
-    up['mg/r/' + id] = { t: Math.round(st.earned || 0), d: st.day || 0, n: st.totalServed || 0, g: RECIPES.filter(x => st.dex && st.dex[x.id]).length, w: now };
+    up[MG + '/p/' + id] = { s: JSON.stringify(st), v: st.sv || 0, w: now };
+    up[MG + '/r/' + id] = { t: Math.round(st.earned || 0), d: st.day || 0, n: st.totalServed || 0, g: RECIPES.filter(x => st.dex && st.dex[x.id]).length, w: now };
     try { await k.d.update(R('/'), up); return true; } catch (e) { console.warn(e); return false; }
   }
   return { connect, stuLogin, teacherState, teacherSet, teacherLogin, teacherOut, watch, resetPin, delStu, push };
@@ -2636,6 +2664,7 @@ const Login = {
     $('#lgSw').onclick = () => { SND.init(); SND.play('click'); this.mode(!this.t); };
     $('#lgGo').onclick = () => { SND.init(); this.go(); };
     $('#lgOff').onclick = () => { SND.init(); SND.play('click'); ME.id = null; $('#loginBox').classList.add('hide'); $('#startBox').classList.remove('hide'); startGame(); };
+    if (!BAN.home) { $('#inCls').value = BAN.c; $('#inCls').disabled = true; }
     this.mode(false); Net.connect(15000);
   },
   msg(t) { $('#lgMsg').textContent = t || ''; },
@@ -2650,7 +2679,7 @@ const Login = {
       this.busy(true); const s = await Net.teacherState(); this.busy(false); if (!this.t) return;
       if (s.err) { this.msg('인터넷 연결을 확인해 주세요'); return; }
       this.first = !s.set; $('#lgT').classList.toggle('hide', !this.first); $('#pinL').textContent = this.first ? '한 번 더' : '비밀번호'; (this.first ? $('#inT1') : $('#inPin')).focus();
-    } else $('#inCls').focus();
+    } else (BAN.home ? $('#inCls') : $('#inNo')).focus();
   },
   async go() {
     if (Date.now() < this.lockUntil) { this.bad('잠시 뒤에 다시 해 주세요'); return; }
@@ -2679,7 +2708,7 @@ const Login = {
     this.fails = 0; if (mateLink && r.id === mateLink.cls + '_' + mateLink.no) { MATE.setKey('mungu', pin); mateLink = null; } this.enter(r.id, r.p);
   },
   enter(id, p) {
-    ME.id = id; saveKey = SAVE_KEY + '_' + id;
+    ME.id = id; saveKey = SAVE_KEY + '_' + (BAN.home ? '' : BAN.key + '_') + id;
     let loc = null; try { loc = JSON.parse(localStorage.getItem(saveKey) || 'null'); } catch (e) { }
     let srv = null; if (p && p.s) try { srv = JSON.parse(p.s); } catch (e) { }
     const pickSrv = srv && (!loc || (p.v || 0) >= (loc.sv || 0));
@@ -2704,7 +2733,7 @@ function openRank() {
   $('#rankOv').classList.add('on'); $('#rankList').innerHTML = '';
   const cls = ME.id.split('_')[0];
   if (rkUn) rkUn();
-  rkUn = Net.watch('mg/r', all => {
+  rkUn = Net.watch(MG + '/r', all => {
     const rows = Object.entries(all).filter(([id]) => id.split('_')[0] === cls).map(([id, v]) => ({ id, no: +id.split('_')[1], t: v.t || 0, g: v.g || 0 })).sort((a, b) => b.t - a.t || a.no - b.no);
     const L = $('#rankList'); L.innerHTML = '';
     rows.forEach((r, i) => {
@@ -2725,7 +2754,7 @@ const Teach = {
   open() {
     ME.teacher = true; $('#loginBox').classList.add('hide'); $('#teachOv').classList.add('on');
     this.un.forEach(f => f()); this.u = {}; this.r = {};
-    this.un = [Net.watch('mg/u', v => { this.u = v; this.render(); }), Net.watch('mg/r', v => { this.r = v; this.render(); })];
+    this.un = [Net.watch(MG + '/u', v => { this.u = v; this.render(); }), Net.watch(MG + '/r', v => { this.r = v; this.render(); })];
     $('#tOut').onclick = async () => { SND.play('click'); this.un.forEach(f => f()); this.un = []; ME.teacher = false; await Net.teacherOut(); location.reload(); };
     this.render();
   },
