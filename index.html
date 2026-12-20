@@ -513,7 +513,7 @@ b,strong,h2,.logo,.btn,.gb b,.tile b,.scard .txt b,.wcard b,#gachaRes b{font-wei
     <div id="tTabs"></div>
     <div class="trow th"><span>번호</span><span>게임 날짜</span><span>매출</span><span>손님</span><span>도감</span><span>마지막 저장</span><span class="act"></span></div>
     <div id="tList"></div>
-    <div class="btns"><button class="btn gray" id="tOut">나가기</button></div>
+    <div class="btns"><button class="btn" id="tTest">테스트</button><button class="btn gray" id="tOut">나가기</button></div>
   </div></div>
 
   <div class="ov" id="cfmOv"><div class="dlg" id="cfmDlg">
@@ -2741,6 +2741,19 @@ const Teach = {
     this.un.forEach(f => f()); this.u = {}; this.r = {};
     this.un = [Net.watch(MG + '/u', v => { this.u = v; this.render(); }), Net.watch(MG + '/r', v => { this.r = v; this.render(); })];
     $('#tOut').onclick = async () => { SND.play('click'); this.un.forEach(f => f()); this.un = []; ME.teacher = false; await Net.teacherOut(); location.reload(); };
+    // 12/20 선생님 테스트: 이 기기에만 저장, 돈 넉넉·매장·동네·모든 상품 열림, 서버·순위에 안 남음
+    $('#tTest').onclick = () => {
+      SND.init(); SND.play('click'); this.un.forEach(f => f()); this.un = [];
+      ME.id = null; ME.test = true; saveKey = SAVE_KEY + '_test' + (BAN.home ? '' : '_' + BAN.key);
+      let d = null; try { d = JSON.parse(localStorage.getItem(saveKey) || 'null'); } catch (e) { }
+      d = Object.assign(defState(), d || {});
+      d.coins = Math.max(d.coins || 0, 99999999); d.day = Math.max(d.day || 0, 2);
+      d.unlock = { slime: true, wax: true, pop: true, snack: true }; d.stock = Object.assign({}, d.stock, { slime: 99, wax: 99, pop: 99, snack: 99 });
+      try { localStorage.setItem(saveKey, JSON.stringify(d)); } catch (e) { }
+      $('#teachOv').classList.remove('on'); $('#loginBox').classList.add('hide'); $('#startBox').classList.remove('hide');
+      startGame(); $('#startSub').textContent = '테스트';
+      const o = $('#btnOut'); o.classList.remove('hide'); o.onclick = () => location.reload();
+    };
     this.render();
   },
   render() {
