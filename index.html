@@ -413,6 +413,7 @@ b,strong,h2,.logo,.btn,.gb b,.tile b,.scard .txt b,.wcard b,#gachaRes b{font-wei
 @keyframes tabNew{0%,100%{box-shadow:inset 0 0 0 0 rgba(255,197,61,0)}50%{box-shadow:inset 0 0 0 3px rgba(255,197,61,.95)}}
 </style>
 <script src="/grimchingu/ban/gate.js?v=2"></script>
+<script src="/grimchingu/help/help.js?v=3" defer></script>
 </head>
 <body>
 <div id="stage">
@@ -430,6 +431,7 @@ b,strong,h2,.logo,.btn,.gb b,.tile b,.scard .txt b,.wcard b,#gachaRes b{font-wei
     <div class="sp"></div>
     <button class="hbtn hide" id="btnRank"><span id="rankIc"></span>순위</button>
     <button class="hbtn" id="btnDex"><span id="dexIc"></span>도감 <span id="vDex">0%</span></button>
+    <button class="hbtn" id="btnHelpG" data-ghelp>도움말</button>
     <button class="hbtn" id="btnSnd"></button>
   </header>
 
@@ -2683,7 +2685,7 @@ const Login = {
     }
     const cls = +$('#inCls').value, no = +$('#inNo').value;
     if (!(cls >= 1 && cls <= 19)) { this.bad('반을 넣어 주세요'); $('#inCls').focus(); return; }
-    if (!(no >= 1 && no <= 40)) { this.bad('번호를 넣어 주세요'); $('#inNo').focus(); return; }
+    if (!(no >= 1 && no <= 30)) { this.bad('번호는 1~30'); $('#inNo').focus(); return; }
     if (pin.length !== 6) { this.bad('비밀번호 6자리를 넣어 주세요'); $('#inPin').focus(); return; }
     this.busy(true); this.msg(''); const r = await Net.stuLogin(cls, no, pin); this.busy(false);
     if (r.err === 'net') { this.bad('인터넷 연결을 확인해 주세요'); $('#lgOff').classList.remove('hide'); return; }
