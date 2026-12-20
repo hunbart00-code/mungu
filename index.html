@@ -414,6 +414,7 @@ b,strong,h2,.logo,.btn,.gb b,.tile b,.scard .txt b,.wcard b,#gachaRes b{font-wei
 </style>
 <script src="/grimchingu/ban/gate.js?v=2"></script>
 <script src="/grimchingu/help/help.js?v=3" defer></script>
+<script src="/grimchingu/help/tpw.js?v=1"></script>
 </head>
 <body>
 <div id="stage">
@@ -2605,6 +2606,11 @@ const Net = (() => {
     const k = await connect(); if (!k) return { err: 'net' }; const h = await sha('mgt:teacher:' + pin);
     try { await k.d.set(R(MG + '/tc/' + k.uid), { h }); return { ok: true }; } catch (e) { return { err: 'pin' }; }
   }
+  // 12/20 비밀번호 바꾸기: 들어와 있는 선생님만 (예전 확인값 지우고 새 확인값)
+  async function teacherChange(oldPin, pin) {
+    const k = await connect(); if (!k) return { err: 'net' }; const h0 = await sha('mgt:teacher:' + oldPin), h = await sha('mgt:teacher:' + pin);
+    try { const up = {}; up[MG + '/tk/' + h] = true; if (h0 !== h) up[MG + '/tk/' + h0] = null; up[MG + '/tc/' + k.uid] = { h }; await k.d.update(R('/'), up); return { ok: true }; } catch (e) { return { err: 'net' }; }
+  }
   async function teacherOut() { if (c) try { await c.d.remove(R(MG + '/tc/' + c.uid)); } catch (e) { } }
   function watch(path, cb) { let un = null, stop = false; connect().then(k => { if (!k || stop) return; un = k.d.onValue(R(path), s => cb(s.val() || {}), e => console.warn(e)); }); return () => { stop = true; un && un(); }; }
   async function resetPin(id) { const up = {}; up[MG + '/u/' + id] = null; up[MG + '/k/' + id] = null; await c.d.update(R('/'), up); }
@@ -2616,7 +2622,7 @@ const Net = (() => {
     up[MG + '/r/' + id] = { t: Math.round(st.earned || 0), d: st.day || 0, n: st.totalServed || 0, g: RECIPES.filter(x => st.dex && st.dex[x.id]).length, w: now };
     try { await k.d.update(R('/'), up); return true; } catch (e) { console.warn(e); return false; }
   }
-  return { connect, stuLogin, teacherState, teacherSet, teacherLogin, teacherOut, watch, resetPin, delStu, push };
+  return { connect, stuLogin, teacherState, teacherSet, teacherLogin, teacherChange, teacherOut, watch, resetPin, delStu, push };
 })();
 
 /* ---- 서버 저장: 저장할 때마다 몇 초 뒤 한 번에 올림 ---- */
@@ -2663,25 +2669,26 @@ const Login = {
     if (t) {
       this.busy(true); const s = await Net.teacherState(); this.busy(false); if (!this.t) return;
       if (s.err) { this.msg('인터넷 연결을 확인해 주세요'); return; }
-      this.first = !s.set; $('#lgT').classList.toggle('hide', !this.first); $('#pinL').textContent = this.first ? '한 번 더' : '비밀번호'; (this.first ? $('#inT1') : $('#inPin')).focus();
+      this.first = !s.set; $('#inPin').focus();   // 12/20 비밀번호가 아직 없으면 초기 비밀번호 000000
     } else $('#inCls').focus();
   },
   async go() {
     if (Date.now() < this.lockUntil) { this.bad('잠시 뒤에 다시 해 주세요'); return; }
     const pin = $('#inPin').value;
     if (this.t) {
-      if (this.first) {
-        const p1 = $('#inT1').value;
-        if (p1.length !== 6) { this.bad('비밀번호 6자리를 넣어 주세요'); $('#inT1').focus(); return; }
-        if (pin !== p1) { this.bad('두 비밀번호가 달라요'); $('#inPin').focus(); return; }
-        this.busy(true); const r = await Net.teacherSet(pin); this.busy(false);
+      if (pin.length !== 6) { this.bad('비밀번호 6자리를 넣어 주세요'); return; }
+      let use = pin;
+      if (this.first) {   // 12/20 아직 비밀번호가 없음: 초기 비밀번호 000000 → 새 비밀번호 정하기
+        if (pin !== TPW.INIT) { if (++this.fails >= 5) { this.lockUntil = Date.now() + 30000; this.fails = 0; } this.bad('비밀번호가 달라요'); return; }
+        use = await TPW.ask();
+        this.busy(true); const r = await Net.teacherSet(use); this.busy(false);
         if (r.err) { this.bad(r.err === 'net' ? '인터넷 연결을 확인해 주세요' : '이미 선생님 비밀번호가 있어요'); if (r.err === 'taken') this.mode(true); return; }
       } else {
-        if (pin.length !== 6) { this.bad('비밀번호 6자리를 넣어 주세요'); return; }
         this.busy(true); const r = await Net.teacherLogin(pin); this.busy(false);
         if (r.err) { if (r.err === 'pin' && ++this.fails >= 5) { this.lockUntil = Date.now() + 30000; this.fails = 0; } this.bad(r.err === 'net' ? '인터넷 연결을 확인해 주세요' : '비밀번호가 달라요'); return; }
+        if (pin === TPW.INIT) { use = await TPW.ask(); this.busy(true); const r2 = await Net.teacherChange(pin, use); this.busy(false); if (r2.err) { this.bad('인터넷 연결을 확인해 주세요'); return; } }
       }
-      this.fails = 0; if (MATE_T) MATE_T.setTKey('mungu', pin); SND.play('click'); Teach.open(); return;
+      this.fails = 0; if (MATE_T) MATE_T.setTKey('mungu', use); SND.play('click'); Teach.open(); return;
     }
     const cls = +$('#inCls').value, no = +$('#inNo').value;
     if (!(cls >= 1 && cls <= 19)) { this.bad('반을 넣어 주세요'); $('#inCls').focus(); return; }
