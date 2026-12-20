@@ -2679,7 +2679,7 @@ const Login = {
         this.busy(true); const r = await Net.teacherLogin(pin); this.busy(false);
         if (r.err) { if (r.err === 'pin' && ++this.fails >= 5) { this.lockUntil = Date.now() + 30000; this.fails = 0; } this.bad(r.err === 'net' ? '인터넷 연결을 확인해 주세요' : '비밀번호가 달라요'); return; }
       }
-      this.fails = 0; SND.play('click'); Teach.open(); return;
+      this.fails = 0; if (MATE_T) MATE_T.setTKey('mungu', pin); SND.play('click'); Teach.open(); return;
     }
     const cls = +$('#inCls').value, no = +$('#inNo').value;
     if (!(cls >= 1 && cls <= 19)) { this.bad('반을 넣어 주세요'); $('#inCls').focus(); return; }
@@ -2814,6 +2814,8 @@ function loop(now) {
 }
 /* 메이트 통행증(12/15): 메이트 오락실에서 열면 메이트 로그인으로 바로 들어감. 이미 계정이 있으면 처음 한 번만 원래 비밀번호 */
 const MATE=(()=>{try{if(window.parent!==window&&parent.location.origin===location.origin&&parent.MATE_BRIDGE&&parent.MATE_BRIDGE.who())return parent.MATE_BRIDGE;}catch(e){}return null;})();
+const MATE_T=(()=>{try{const B=window.parent!==window&&parent.location.origin===location.origin&&parent.MATE_BRIDGE;if(B&&B.teacher&&B.teacher())return B;}catch(e){}return null;})();   // 12/20 메이트 선생님: 선생님 로그인으로 바로, 처음 한 번 넣은 비밀번호는 이 컴퓨터의 메이트가 기억
+async function mateTeach() { await Login.mode(true); const k = MATE_T.tKey('mungu'); if (k && !Login.first && Login.t) { $('#inPin').value = k; Login.go(); } }
 let mateLink = null;
 async function mateAuto() {
   const w = MATE.who(); if (!w) return;
@@ -2830,7 +2832,7 @@ function boot() {
   document.querySelectorAll('.xbtn').forEach(b => b.appendChild(ICON.x(22)));
   document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { if (b.dataset.close === 'rankOv') closeRank(); closeOv(b.dataset.close); });
   drawStart();
-  if (NET_ON) { Login.open(); if (MATE) mateAuto(); } else startGame();
+  if (NET_ON) { Login.open(); if (MATE) mateAuto(); else if (MATE_T) mateTeach(); } else startGame();
 }
 function startGame() {
   const had = loadGame(); gameOn = true;
